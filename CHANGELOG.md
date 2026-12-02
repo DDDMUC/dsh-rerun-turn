@@ -4,6 +4,28 @@
 
 ## 中文
 
+**0.3.2** —— 原位改写的提示词不再让那一轮从重跑列表里消失。
+
+- 问题：`turnIndex()` 只从两种地方读轮次号 —— `turn/start` 的括号，以及
+  `assistant/message` / `tool/result` / `tool/call` 自带的 `data.turn`。而
+  `dsh-edit-turn` 改写提示词时写下的载体是**裸 append**，落在原轮的 `turn/end`
+  之后：它没有自己的括号，也没有 `data.turn`，于是这一条拿不到轮次号。
+  后果是 `rerunnableReplies()` 里「只有提示词、没有回复」的那一支把它跳过了 ——
+  **回复被中断（从未 finalize）的那一轮，改完提示词就从列表里消失**，
+  「保存并重跑」于是只弹一句「已保存，但这一轮没有可重跑的作答」，重跑没有发生。
+- 改法：载体自己说了它替代了哪条事件（`sourceEventSeqs`），单元素的那种就从被
+  替代的那条继承轮次。判据收紧到**只有提示词改写**：
+  - 事件是 `user/message`，且 `sourceEventSeqs` 恰好一个元素；
+  - 被替代的是一条 `user/message`（追到了轮次号）；
+  - 消息的 `source.kind === 'user'` 且带 `editedBy`（这是原位改写提示词的特征）。
+- 另外三种载体**刻意不继承**，它们的 `turn` 是溯源信息（「退役了哪一轮」），
+  不是身份信息（「它属于哪一轮」）：
+  - 本插件自己的重跑载体（`plugin:dsh-rerun-turn`，遮蔽一整段）；
+  - `dsh-delete-turn` 的删除载体（`plugin:dsh-delete-turn`）；
+  - 压缩留下的折叠载体。
+- 有回复的轮次本来就不受影响（它们从 `assistant/message` 自己的 `turn` 读），
+  这次修的是回复未完成的那一类。
+
 **0.3.1** —— 宿主不再被 `/state` 的重复解码拖垮。
 
 - `/state` 先问宿主要内存快照（`session.snapshotEvents()`），只有冷会话才走
@@ -55,6 +77,32 @@
 验证：单测 90、契约 29、客户端 7 全绿；真实日志副本上「不闪回 / 后续轮次仍在 / 区间与 refs 一致 / 九项校验通过」。
 
 ## English
+
+**0.3.2** —— a prompt rewritten in place no longer drops its turn from the rerun list.
+
+- The problem: `turnIndex()` learns a turn number from exactly two places - the
+  `turn/start` bracket, and the `data.turn` that `assistant/message` /
+  `tool/result` / `tool/call` carry. The carrier `dsh-edit-turn` writes when it
+  rewrites a prompt is a plain append that lands AFTER the original turn's
+  `turn/end`: it has no bracket of its own and no `data.turn`, so it got no turn
+  number at all. `rerunnableReplies()`'s "a turn with only a prompt" branch then
+  skipped it - so **a turn whose reply never finalized disappeared from the list
+  the moment its prompt was edited**, and "save and re-run" answered only "saved,
+  but this turn has no reply that can be re-run": the re-run never happened.
+- The fix: the carrier names what it replaced (`sourceEventSeqs`), so a single-
+  element one inherits the turn of the event it replaced. The test is kept
+  narrow, on a prompt rewrite only:
+  - the event is a `user/message` whose `sourceEventSeqs` holds exactly one seq;
+  - the replaced event resolves to a turn number;
+  - the message's `source.kind` is `'user'` and it carries `editedBy`.
+- The other three carriers deliberately inherit nothing, because their `turn`
+  field is provenance ("which turn was retired"), not identity ("which turn it
+  belongs to"):
+  - this plugin's own rerun carrier (`plugin:dsh-rerun-turn`, shadows a window);
+  - `dsh-delete-turn`'s deletion carrier (`plugin:dsh-delete-turn`);
+  - a compaction's fold carrier.
+- Turns that do have a reply were never affected (they read the `turn` the
+  `assistant/message` carries); this release fixes the unfinalized ones.
 
 **0.3.1** —— the host is no longer hammered by repeated `/state` decodes.
 

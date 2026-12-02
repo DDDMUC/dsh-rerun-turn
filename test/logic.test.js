@@ -687,6 +687,47 @@ test('rerunnableReplies lists live replies with ids and turns', () => {
   for (const reply of replies) P.planRerun(events, surfaceOf(events), { seq: reply.seq })
 })
 
+test('a prompt rewritten in place keeps the turn it stands in (dsh-edit-turn carrier)', () => {
+  // The rewrite is APPENDED after its original turn's bracket closed, so it has
+  // no bracket of its own. Without inheriting the turn it replaced, the turn
+  // disappears from `rerunnableReplies` and "save and re-run" on a turn whose
+  // reply never finalized answers "this turn has no reply that can be re-run".
+  const { events, seqs } = standardLog()
+  // The carrier dsh-edit-turn writes for a prompt: one `user/message` standing
+  // where another one stood, keeping the human `kind: 'user'`.
+  const revised = {
+    type: 'user/message',
+    seq: events.length,
+    data: {
+      id: 'revised-1',
+      role: 'user',
+      content: [textBlock('C (edited)')],
+      source: { kind: 'user', editedBy: 'dsh-edit-turn' },
+    },
+    surfaceOp: { op: 'replace', startSeq: seqs.c.seq, endSeq: seqs.c.seq },
+    sourceEventSeqs: [seqs.c.seq],
+  }
+  const withRevision = [...events, revised]
+  const turnOf = P.turnIndex(withRevision)
+  assert.equal(turnOf.get(revised.seq), turnOf.get(seqs.c.seq), 'the revision inherits the turn it replaced')
+  assert.equal(turnOf.get(revised.seq), 2)
+
+  // A carrier that shadows a WINDOW keeps no identity: its `turn` field is
+  // provenance ("which turn was retired"), and filing it under a turn would put
+  // a node into a place it does not belong to.
+  const windowCarrier = {
+    type: 'user/message',
+    seq: revised.seq + 1,
+    data: { id: 'w', role: 'user', content: [], source: { kind: 'plugin:dsh-rerun-turn', turn: 2 } },
+    surfaceOp: { op: 'replace', startSeq: seqs.c.seq, endSeq: seqs.d1.seq },
+    sourceEventSeqs: [seqs.c.seq, seqs.c1.seq, seqs.d.seq, seqs.d1.seq],
+  }
+  assert.equal(P.turnIndex([...withRevision, windowCarrier]).get(windowCarrier.seq), undefined, 'a window carrier inherits nothing')
+  // A developer-message carrier is never a prompt, even when it replaces one node.
+  const silentRevision = { ...windowCarrier, seq: windowCarrier.seq + 1, type: 'developer/message', surfaceOp: { op: 'replace', startSeq: seqs.c.seq, endSeq: seqs.c.seq } , sourceEventSeqs: [seqs.c.seq] }
+  assert.equal(P.turnIndex([...withRevision, silentRevision]).get(silentRevision.seq), undefined, 'a non-prompt carrier inherits nothing')
+})
+
 test('readPromptParts splits text, images and files', () => {
   const event = {
     type: 'user/message',
