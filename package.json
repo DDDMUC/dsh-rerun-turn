@@ -1,6 +1,6 @@
 {
   "name": "dsh-rerun-turn",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Infix rerun for DeepSeek Harness: re-run any earlier turn in place - the reply is regenerated from the same prompt while every later turn survives, so subsequent model calls read A B C1 D E F G. Implemented with the official surface-replace contract plus a faithful replay of the tail; the append-only session log is never rewritten.",
   "type": "module",
   "main": "lib/index.js",
@@ -49,8 +49,8 @@
     "@deepseek-ai/dsh-session": "^0.1.7-rc.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-settings": "^0.1.5-alpha.1 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.1.5-alpha.1 || ^0.2.0-rc.1"
+    "@deepseek-ai/dsh-settings": "^0.1.5-alpha.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.1.5-alpha.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {

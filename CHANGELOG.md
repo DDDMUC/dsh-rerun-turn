@@ -4,6 +4,18 @@
 
 ## 中文
 
+**0.3.4** —— peer 范围补上 0.3.x。
+
+`peerDependencies` 写的是 `@deepseek-ai/dsh-settings@^0.1.5-alpha.1 || ^0.2.0-rc.1`，
+`dsh-tools` 同理。`^` 在 0.x 上等于 `<0.3.0`，所以 0.3.0-rc.2 的宿主不满足它 ——
+和 `dsh-edit-turn` 装在一起时 npm 直接 ERESOLVE（两个插件的 dsh-settings 范围互相打架，
+必须 `--legacy-peer-deps` 才装得下去）。
+
+两条范围都补上 `|| ^0.3.0-rc.1`。DSH 的加载门槛只看 `engines.dsh`
+（`evaluatePluginCompatibility` 在它存在时忽略 peer），所以这条只影响 `npm install`。
+
+94 pass / 0 fail。
+
 **0.3.3** —— 长 session id 不再被拒。
 
 - **截断问题**：`SESSION_ID_RE` 把 session id 限制在 128 字符以内
