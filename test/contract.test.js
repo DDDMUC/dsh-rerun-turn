@@ -188,7 +188,7 @@ test('a NAMED session is a session: bili-whale is accepted, not refused', async 
 
 test('a malformed sessionId is still refused', async () => {
   const route = routes().get('/dsh-rerun-turn/state')
-  for (const bad of ['../etc/passwd', 'a/b', 'a\\b', '.hidden', 'x'.repeat(200), 'has space', '']) {
+  for (const bad of ['../etc/passwd', 'a/b', 'a\\b', '.hidden', 'x'.repeat(255), 'has space', '']) {
     const answer = await call(route, 'GET', stateUrl(bad))
     assert.equal(answer.status, 400, JSON.stringify(bad) + ' must be refused')
     assert.equal(answer.body.code, 'invalid')

@@ -4,6 +4,22 @@
 
 ## 中文
 
+**0.3.3** —— 长 session id 不再被拒。
+
+- **截断问题**：`SESSION_ID_RE` 把 session id 限制在 128 字符以内
+  (`/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/`)。这个上限**没有任何依据** —— 它既不是宿主的
+  规则，也不是文件系统的规则。
+- 宿主的 `SessionId` 是 **unvalidated branded string**（`z.string().min(1)` 级别，无上界），
+  真正让它变成安全路径的是持久化层的 `encodeSegment`：字符集 `[A-Za-z0-9._-]`，其余
+  逐字符转义，`.` / `..` 单独处理。**插件的守卫本该只镜像这个字符集。**
+- 于是 `@ggboy123/dsh-paper-reader` 生成的 id（`dpr-<base64url payload>-1`，实测 150–250
+  字符）在删除/编辑/重跑时全部返回 400 `invalid session id`。
+- **改成 254**：`encodeSegment` 对这些字符不做展开（长度不变），而 255 是 NTFS / APFS /
+  ext4 的单个路径组件上限，留 1 个字符余量。
+- 字符集不变，所以 `a/b`、`..`、`../etc`、`.hidden`、含空格的 id 仍然被拒。
+
+94 pass / 0 fail。
+
 **0.3.2** —— 原位改写的提示词不再让那一轮从重跑列表里消失。
 
 - 问题：`turnIndex()` 只从两种地方读轮次号 —— `turn/start` 的括号，以及
