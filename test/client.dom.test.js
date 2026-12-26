@@ -60,6 +60,10 @@ class FakeNode {
     return this.childNodes
   }
 
+  get isConnected() {
+    return this.closest('body') === document.body
+  }
+
   get nextSibling() {
     if (this.parentElement === null) return null
     const index = this.parentElement.childNodes.indexOf(this)
@@ -117,6 +121,11 @@ class FakeNode {
     this.listeners.set(type, handler)
   }
 
+  closest(selector) {
+    for (let node = this; node; node = node.parentElement) if (node.matches(selector)) return node
+    return null
+  }
+
   matches(selector) {
     return selector
       .split(',')
@@ -126,6 +135,7 @@ class FakeNode {
   }
 
   matchesOne(selector) {
+    if (selector.startsWith('nav ')) return this.parentElement?.closest('nav') != null && this.matchesOne(selector.slice(4))
     let rest = selector
     const tag = /^[a-zA-Z][a-zA-Z0-9-]*/.exec(rest)
     if (tag !== null) {
@@ -161,9 +171,16 @@ class FakeNode {
 
 const transcriptRows = []
 globalThis.HTMLElement = FakeNode
+let chatObserver
 globalThis.MutationObserver = class {
-  observe() {}
-  disconnect() {}
+  constructor(callback) { this.callback = callback }
+  observe(target, options) {
+    if (target === document.body && options.childList && options.subtree) {
+      this.options = options
+      chatObserver = this
+    }
+  }
+  disconnect() { if (chatObserver === this) chatObserver = undefined }
 }
 globalThis.document = {
   body: new FakeNode('body'),
@@ -798,6 +815,83 @@ function resetPage() {
   for (const child of [...globalThis.document.body.childNodes]) child.remove()
   transcriptRows.length = 0
 }
+
+test('the rerun observer watches flow replacements without scanning on unrelated or injected changes', (t) => {
+  resetPage()
+  const controller = pass(view({}), { prompt: { kind: 'user', data: { seq: 5 } } })
+  const scans = t.mock.method(document, 'querySelectorAll')
+  const lookup = t.mock.method(document, 'querySelector')
+  const mutate = (...records) => chatObserver.callback(records)
+  const sidebar = document.body.appendChild(new FakeNode('aside'))
+  const item = sidebar.appendChild(new FakeNode('button'))
+  item.dataset.index = '0'
+  const noise = { target: document.body, addedNodes: [sidebar], removedNodes: [] }
+  mutate(noise, { target: sidebar, addedNodes: [{ nodeType: 3 }], removedNodes: [] })
+  assert.equal(scans.mock.callCount() + lookup.mock.callCount(), 0, 'no document probe on an empty page')
+
+  const wrapper = document.body.appendChild(new FakeNode('section'))
+  const first = wrapper.appendChild(row('prompt', 1))
+  transcriptRows.push(first)
+  const { bar } = actionsBar(first, 1)
+  mutate(noise, { target: document.body, addedNodes: [wrapper], removedNodes: [] })
+  const host = bar.querySelector('[data-dsrr-action-host]')
+  assert.ok(host, 'first flow is decorated before paint')
+  const before = scans.mock.callCount() + lookup.mock.callCount()
+  mutate(noise, { target: bar, addedNodes: [], removedNodes: [host] },
+    { target: bar, addedNodes: [host], removedNodes: [] },
+    { target: host, addedNodes: [host.children[0]], removedNodes: [] })
+  assert.equal(scans.mock.callCount() + lookup.mock.callCount(), before)
+  host.remove()
+  mutate({ target: bar, addedNodes: [], removedNodes: [host] })
+  assert.equal(bar.querySelectorAll('[data-dsrr-action-host]').length, 1, 'externally lost button is repaired')
+
+  wrapper.remove()
+  const next = document.body.appendChild(row('prompt', 1))
+  transcriptRows[0] = next
+  const replacement = actionsBar(next, 1)
+  mutate({ target: document.body, addedNodes: [next], removedNodes: [wrapper] })
+  assert.ok(replacement.bar.querySelector('[data-dsrr-action-host]'), 'same-size switch')
+  replacement.bar.remove()
+  const fresh = actionsBar(next, 1)
+  mutate({ target: next, addedNodes: [fresh.bar], removedNodes: [replacement.bar] })
+  assert.ok(fresh.bar.querySelector('[data-dsrr-action-host]'), 'rebuilt bar within a row')
+  next.remove()
+  transcriptRows.length = 0
+  mutate({ target: document.body, addedNodes: [], removedNodes: [next] })
+  assert.equal(controller.rowCount, 0)
+})
+
+test('the rerun observer catches a recycled row and turn without child changes', () => {
+  resetPage()
+  const recycled = document.body.appendChild(row('not-loaded', 1))
+  transcriptRows.push(recycled)
+  const { bar } = actionsBar(recycled, 1)
+  const controller = pass(view({ replies: new Map([[7, { seq: 7, turn: 1 }], [8, { seq: 8, turn: 2 }]]) }),
+    { prompt: { kind: 'user', data: { seq: 5 } } })
+  assert.equal(bar.querySelector('[data-dsrr-action-host]'), null)
+  for (const [attributeName, value] of [['data-chat-flow-key', 'prompt'], ['data-chat-turn', '2']]) {
+    assert.ok(chatObserver.options.attributes && chatObserver.options.attributeFilter.includes(attributeName))
+    recycled.setAttribute(attributeName, value)
+    chatObserver.callback([{ type: 'attributes', target: recycled, attributeName }])
+    const button = bar.querySelector('[data-dsrr-action="rerun"]')
+    button.listeners.get('click')({ preventDefault() {}, stopPropagation() {} })
+  }
+  assert.deepEqual(controller.rerunCalls.map(({ seq }) => seq), [7, 8])
+})
+
+test('the rerun observer still updates turn rail marks mounted outside the flow', () => {
+  resetPage()
+  const hidden = document.body.appendChild(row('prompt', 1))
+  transcriptRows.push(hidden)
+  pass(view({ retiredTurns: new Set([1]) }), { prompt: { kind: 'user', data: { seq: 5 } } })
+  const nav = document.body.appendChild(new FakeNode('nav'))
+  const ladder = nav.appendChild(new FakeNode('div'))
+  const mark = ladder.appendChild(new FakeNode('button'))
+  mark.dataset.index = '0'
+  mark.setAttribute('aria-label', '跳转到第 1 轮')
+  chatObserver.callback([{ target: document.body, addedNodes: [nav], removedNodes: [] }])
+  assert.equal(mark.style.display, 'none')
+})
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 

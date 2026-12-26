@@ -148,3 +148,10 @@
 - Only the prompt carrier's direct replacement targets are hidden optimistically on the client — hiding the whole retired chain blanked later turns.
 - The replay is built in surface-slot order and `logTo` covers the end of the window (it used to stop at `turn/end`).
 - The target turn's rows are cloned while the rerun is in flight, so the prompt never disappears for a frame; the clones are removed when the rerun completes.
+# 更新日志 / Changelog
+
+**0.3.5** —— 修复重跑索引、载体兼容性与跨插件回放契约。
+
+- 使用事件序号索引规划重跑，覆盖稀疏 seq、压缩、分叉和多次重跑。
+- 按宿主适配器能力选择静默载体，避免桌面 provider 因空 user 内容拒绝整轮。
+- 补充 101 项回归、29 项契约和客户端静态检查。

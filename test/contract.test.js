@@ -129,6 +129,54 @@ function stateUrl(sessionId) {
   return '/dsh-rerun-turn/state' + (sessionId === undefined ? '' : '?sessionId=' + encodeURIComponent(sessionId))
 }
 
+// Exercise the actual shadow receipt with an in-memory session, no controller
+// and no network. The checkpoint is the first flush; recovery may flush again.
+for (const [status, flush] of [
+  ['ok', async () => true],
+  ['rejected', async () => false],
+  ['error', async () => { throw new Error('checkpoint failed') }],
+  ['timeout', () => new Promise(() => {})],
+]) {
+  test(`POST /apply reports ${status} for the shadow checkpoint`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const events = []
+    const session = {
+      get seq() { return events.length },
+      snapshotEvents: () => events.slice(),
+      append(type, data, intent) {
+        const event = { seq: events.length, type, data, ...intent }
+        events.push(event)
+        return event
+      },
+    }
+    const surface = { surfaceOp: 'append' }
+    session.append('turn/start', { turn: 1 })
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('system/message', { turn: 1, step: 1, message: { id: 'sys', role: 'system', content: [] } }, surface)
+    session.append('user/message', { id: 'u', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'q' }] }, surface)
+    session.append('assistant/message', { turn: 1, step: 1, message: { id: 'a', role: 'assistant', source: { kind: 'model' }, content: [{ type: 'text', text: 'a' }] } }, surface)
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    const { ctx, server } = contextStub()
+    const get = ctx.get
+    let count = 0
+    const sessions = { get: () => session, flush: () => ++count === 1 ? flush() : true }
+    ctx.get = (key) => key === 'sessions' ? sessions : get(key)
+    apply(ctx)
+    const path = '/dsh-rerun-turn/apply'
+    const task = call(server.routes.get(path), 'POST', path, { sessionId: SESSION_ID, seq: 4 })
+    await new Promise(setImmediate)
+    t.mock.timers.tick(5000)
+    const result = await task
+    await new Promise(setImmediate)
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    assert.equal(result.body.started, true)
+    assert.equal(result.body.flushed, status === 'ok')
+    assert.equal(result.body.flushStatus, status)
+    assert.equal(Boolean(result.body.flushError), status !== 'ok')
+  })
+}
+
 // --- 6. the routes the sibling calls ------------------------------------------
 
 test('the two routes the sibling drives exist and are exact matches', () => {
