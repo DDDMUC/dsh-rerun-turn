@@ -150,6 +150,10 @@
 - The target turn's rows are cloned while the rerun is in flight, so the prompt never disappears for a frame; the clones are removed when the rerun completes.
 # 更新日志 / Changelog
 
+**0.3.6** —— 适配 DSH 0.4.0-rc.1。
+
+- `peerDependencies` 的 `dsh-settings` / `dsh-tools` 范围补上 `^0.4.0-rc.1`，独立安装不再被兼容门禁拒绝。
+
 **0.3.5** —— 修复重跑索引、载体兼容性与跨插件回放契约。
 
 - 使用事件序号索引规划重跑，覆盖稀疏 seq、压缩、分叉和多次重跑。
