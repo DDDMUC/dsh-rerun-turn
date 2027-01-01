@@ -1,7 +1,11 @@
 # 更新日志 / Changelog
 
 本文档按语言分节；每条对应一个版本号。
+**0.3.7** —— peer 范围补上 DSH 0.4.1（`0.4.1-alpha.1` 及后续 rc）。
 
+- `peerDependencies` 的 `dsh-settings` / `dsh-tools` 末尾追加 `^0.4.0-alpha.1 || ^0.4.1-alpha.1`。
+- `compatibility.dshReleases` 同步加 `0.4.1-alpha.1: compatible`（展示用）。
+- 功能代码无改动（0.4.1-alpha.1 上补丁写入、编辑、重跑及宿主日志校验已实测通过）。
 ## 中文
 
 **0.3.4** —— peer 范围补上 0.3.x。
